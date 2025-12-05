@@ -11,6 +11,7 @@ def replace_jira_urls_with_redirection_service(s, config):
     """
     Replace Jira browse URLs with redirection service URLs if configured.
     Preserves query strings from the original URLs.
+    Excludes links marked with 'original-jira-comment-link' class.
 
     Example: https://issues.jenkins.io/browse/JENKINS-123?focusedId=456
              -> https://issue-redirect.jenkins.io/issue/123?focusedId=456
@@ -19,8 +20,14 @@ def replace_jira_urls_with_redirection_service(s, config):
         return s if s is not None else ''
 
     # Pattern to match any Jira browse URL (with or without https://)
-    # Captures the issue number and optional query string
-    pattern = r'(?:https?://)?issues\.jenkins\.io/browse/[A-Z]+-(\d+)(\?[^\s<>"]*)?'
+    # Uses negative lookbehind to exclude 'original-jira-comment-link' class links
+    # Multiple lookbehinds handle cases with/without protocol in the href attribute
+    pattern = (
+        r'(?<!<a class="original-jira-comment-link" href=")'
+        r'(?<!<a class="original-jira-comment-link" href="https://)'
+        r'(?<!<a class="original-jira-comment-link" href="http://)'
+        r'(?:https?://)?issues\.jenkins\.io/browse/[A-Z]+-(\d+)(\?[^\s<>"]*)?'
+    )
 
     # Replace with redirection service URL + issue number + query string (if present)
     replacement = config.redirection_service + r'\1\2'
@@ -52,11 +59,19 @@ test_cases = [
     ('Issue https://issues.jenkins.io/browse/JENKINS-1 and https://issues.jenkins.io/browse/INFRA-2',
      'Issue https://issue-redirect.jenkins.io/issue/1 and https://issue-redirect.jenkins.io/issue/2'),
 
-    # URL in HTML link (including no-jira-link-rewrite)
+    # URL in HTML link - should be replaced
     ('<a class="no-jira-link-rewrite" href="https://issues.jenkins.io/browse/JENKINS-123">link</a>',
      '<a class="no-jira-link-rewrite" href="https://issue-redirect.jenkins.io/issue/123">link</a>'),
 
-    # Regular HTML link
+    # URL with original-jira-comment-link class - should NOT be replaced
+    ('<a class="original-jira-comment-link" href="https://issues.jenkins.io/browse/JENKINS-123">original link</a>',
+     '<a class="original-jira-comment-link" href="https://issues.jenkins.io/browse/JENKINS-123">original link</a>'),
+
+    # URL with original-jira-comment-link and query string - should NOT be replaced
+    ('<a class="original-jira-comment-link" href="https://issues.jenkins.io/browse/INFRA-456?focusedId=789#comment-789">original comment</a>',
+     '<a class="original-jira-comment-link" href="https://issues.jenkins.io/browse/INFRA-456?focusedId=789#comment-789">original comment</a>'),
+
+    # Regular HTML link - should be replaced
     ('<a href="https://issues.jenkins.io/browse/JENKINS-999">JENKINS-999</a>',
      '<a href="https://issue-redirect.jenkins.io/issue/999">JENKINS-999</a>'),
 

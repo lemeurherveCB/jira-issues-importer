@@ -543,6 +543,7 @@ class Project:
         """
         Replace Jira browse URLs with redirection service URLs if configured.
         Preserves query strings from the original URLs.
+        Excludes links marked with 'original-jira-comment-link' class.
 
         Example: https://issues.jenkins.io/browse/JENKINS-123?focusedId=456
                  -> https://issue-redirect.jenkins.io/issue/123?focusedId=456
@@ -551,13 +552,18 @@ class Project:
             return s if s is not None else ''
 
         # Pattern to match any Jira browse URL (with or without https://)
-        # Captures the issue number and optional query string
-        pattern = r'(?:https?://)?issues\.jenkins\.io/browse/[A-Z]+-(\d+)(\?[^\s<>"]*)?'
+        # Uses negative lookbehind to exclude 'original-jira-comment-link' class links
+        # Multiple lookbehinds handle cases with/without protocol in the href attribute
+        pattern = (
+            r'(?<!<a class="original-jira-comment-link" href=")'
+            r'(?<!<a class="original-jira-comment-link" href="https://)'
+            r'(?<!<a class="original-jira-comment-link" href="http://)'
+            r'(?:https?://)?issues\.jenkins\.io/browse/[A-Z]+-(\d+)(\?[^\s<>"]*)?'
+        )
 
         # Nice to have: allow the redirection service URL to be configured per project, by using the project name (ex: "JENKINS" or "INFRA") instead of "/issue/" in https://issue-redirect.jenkins.io/
 
         # Replace with redirection service URL + issue number + query string (if present)
-        # The redirection_service config should already include the trailing slash and 'issue/' path
         replacement = self.config.redirection_service + r'\1\2'
 
         return re.sub(pattern, replacement, s)
