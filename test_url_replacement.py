@@ -157,6 +157,71 @@ plain_text_test_cases = [
      'See [INFRA-100](https://issue-redirect.jenkins.io/issue/INFRA/100) and [INFRA-200](url)'),
 ]
 
+# Comprehensive mixed test cases - combining all replacement types
+def test_comprehensive_replacement(s, project):
+    """Apply both URL and plain text replacements like _clean_html does"""
+    # First replace URLs
+    s = replace_jira_urls_with_redirection_service(s, project)
+    # Then replace plain text keys
+    s = replace_plain_jira_keys_with_links(s, project)
+    return s
+
+mixed_test_cases = [
+    # Test 1: Mix of plain text keys and full URLs
+    (
+        'See INFRA-1 and https://issues.jenkins.io/browse/INFRA-2 for details',
+        'See [INFRA-1](https://issue-redirect.jenkins.io/issue/INFRA/1) and https://issue-redirect.jenkins.io/issue/INFRA/2 for details'
+    ),
+
+    # Test 2: Plain text, URL, and comment link (with query string)
+    (
+        'Issue INFRA-100 relates to https://issues.jenkins.io/browse/INFRA-200?focusedId=300',
+        'Issue [INFRA-100](https://issue-redirect.jenkins.io/issue/INFRA/100) relates to https://issue-redirect.jenkins.io/issue/INFRA/200?focusedId=300'
+    ),
+
+    # Test 3: With original-jira-comment-link (should NOT be rewritten)
+    (
+        'See INFRA-1 and <a class="original-jira-comment-link" href="https://issues.jenkins.io/browse/INFRA-2?focusedId=3">original</a>',
+        'See [INFRA-1](https://issue-redirect.jenkins.io/issue/INFRA/1) and <a class="original-jira-comment-link" href="https://issues.jenkins.io/browse/INFRA-2?focusedId=3">original</a>'
+    ),
+
+    # Test 4: Mix with no-jira-link-rewrite (should be rewritten)
+    (
+        'Plain INFRA-10, link <a class="no-jira-link-rewrite" href="https://issues.jenkins.io/browse/INFRA-20">here</a>, and INFRA-30',
+        'Plain [INFRA-10](https://issue-redirect.jenkins.io/issue/INFRA/10), link <a class="no-jira-link-rewrite" href="https://issue-redirect.jenkins.io/issue/INFRA/20">here</a>, and [INFRA-30](https://issue-redirect.jenkins.io/issue/INFRA/30)'
+    ),
+
+    # Test 5: Multiple plain text keys, multiple URLs, mixed projects
+    (
+        'INFRA-1, INFRA-2, JENKINS-3, https://issues.jenkins.io/browse/INFRA-4, https://issues.jenkins.io/browse/JENKINS-5',
+        '[INFRA-1](https://issue-redirect.jenkins.io/issue/INFRA/1), [INFRA-2](https://issue-redirect.jenkins.io/issue/INFRA/2), JENKINS-3, https://issue-redirect.jenkins.io/issue/INFRA/4, https://issues.jenkins.io/browse/JENKINS-5'
+    ),
+
+    # Test 6: Complex real-world example with all types
+    (
+        'This issue INFRA-100 is related to https://issues.jenkins.io/browse/INFRA-200. '
+        'See also <a class="original-jira-comment-link" href="https://issues.jenkins.io/browse/INFRA-300?focusedId=400">comment</a> '
+        'and <a class="no-jira-link-rewrite" href="https://issues.jenkins.io/browse/INFRA-500">INFRA-500</a>. '
+        'Also mentioned: INFRA-600, JENKINS-700.',
+        'This issue [INFRA-100](https://issue-redirect.jenkins.io/issue/INFRA/100) is related to https://issue-redirect.jenkins.io/issue/INFRA/200. '
+        'See also <a class="original-jira-comment-link" href="https://issues.jenkins.io/browse/INFRA-300?focusedId=400">comment</a> '
+        'and <a class="no-jira-link-rewrite" href="https://issue-redirect.jenkins.io/issue/INFRA/500">INFRA-500</a>. '
+        'Also mentioned: [INFRA-600](https://issue-redirect.jenkins.io/issue/INFRA/600), JENKINS-700.'
+    ),
+
+    # Test 7: Already has markdown links mixed with plain text
+    (
+        'See INFRA-1, [INFRA-2](existing-url), and INFRA-3',
+        'See [INFRA-1](https://issue-redirect.jenkins.io/issue/INFRA/1), [INFRA-2](existing-url), and [INFRA-3](https://issue-redirect.jenkins.io/issue/INFRA/3)'
+    ),
+
+    # Test 8: Inside HTML content (should not replace inside tags)
+    (
+        '<a href="url">INFRA-1</a> but INFRA-2 outside',
+        '<a href="url">INFRA-1</a> but [INFRA-2](https://issue-redirect.jenkins.io/issue/INFRA/2) outside'
+    ),
+]
+
 print("Testing Jira URL replacement...")
 print("=" * 80)
 
@@ -201,5 +266,43 @@ if plain_text_passed:
 else:
     print("Some plain text replacement tests failed! ✗")
 
-if not all_passed or not plain_text_passed:
+print("\n\nTesting comprehensive mixed scenarios...")
+print("=" * 80)
+
+mixed_passed = True
+for i, (input_text, expected) in enumerate(mixed_test_cases, 1):
+    result = test_comprehensive_replacement(input_text, test_project)
+    passed = result == expected
+    mixed_passed = mixed_passed and passed
+
+    status = "✓ PASS" if passed else "✗ FAIL"
+    print(f"\nTest {i}: {status}")
+    if len(input_text) > 80:
+        print(f"  Input:    {input_text[:80]}...")
+    else:
+        print(f"  Input:    {input_text}")
+    if not passed:
+        if len(expected) > 80:
+            print(f"  Expected: {expected[:80]}...")
+        else:
+            print(f"  Expected: {expected}")
+        if len(result) > 80:
+            print(f"  Got:      {result[:80]}...")
+        else:
+            print(f"  Got:      {result}")
+
+print("\n" + "=" * 80)
+if mixed_passed:
+    print("All comprehensive mixed tests passed! ✓")
+else:
+    print("Some comprehensive mixed tests failed! ✗")
+
+print("\n" + "=" * 80)
+print("FINAL SUMMARY:")
+print(f"  URL replacement tests:        {'✓ PASS' if all_passed else '✗ FAIL'}")
+print(f"  Plain text replacement tests: {'✓ PASS' if plain_text_passed else '✗ FAIL'}")
+print(f"  Comprehensive mixed tests:    {'✓ PASS' if mixed_passed else '✗ FAIL'}")
+print("=" * 80)
+
+if not all_passed or not plain_text_passed or not mixed_passed:
     exit(1)
