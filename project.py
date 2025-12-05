@@ -555,16 +555,17 @@ class Project:
         # Uses negative lookbehind to exclude 'original-jira-comment-link' class links
         # Multiple lookbehinds handle cases with/without protocol in the href attribute
         pattern = (
-            r'(?<!<a class="original-jira-comment-link" href=")'
-            r'(?<!<a class="original-jira-comment-link" href="https://)'
-            r'(?<!<a class="original-jira-comment-link" href="http://)'
-            r'(?:https?://)?issues\.jenkins\.io/browse/[A-Z]+-(\d+)(\?[^\s<>"]*)?'
+            rf'(?<!<a class="original-jira-comment-link" href=")'
+            rf'(?<!<a class="original-jira-comment-link" href="https://)'
+            rf'(?<!<a class="original-jira-comment-link" href="http://)'
+            rf'(?:https?://)?issues\.jenkins\.io/browse/{self.name}-(\d+)(\?[^\s<>"]*)?'
         )
 
         # Nice to have: allow the redirection service URL to be configured per project, by using the project name (ex: "JENKINS" or "INFRA") instead of "/issue/" in https://issue-redirect.jenkins.io/
 
         # Replace with redirection service URL + issue number + query string (if present)
-        replacement = self.config.redirection_service + r'\1\2'
+        issue_number_and_query = r'\1\2'
+        replacement = f'{self.config.redirection_service}/{self.name}/{issue_number_and_query}'
 
         return re.sub(pattern, replacement, s)
 
