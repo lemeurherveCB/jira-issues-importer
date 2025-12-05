@@ -537,6 +537,29 @@ class Project:
         return re.sub('&(%s);' % '|'.join(name2codepoint),
                       lambda m: chr(name2codepoint[m.group(1)]), s)
 
+    def _replace_jira_urls_with_redirection_service(self, s):
+        """
+        Replace Jira browse URLs with redirection service URLs if configured.
+        Preserves query strings from the original URLs.
+
+        Example: https://issues.jenkins.io/browse/JENKINS-123?focusedId=456
+                 -> https://issue-redirect.jenkins.io/issue/123?focusedId=456
+        """
+        if s is None or not self.config.redirection_service:
+            return s if s is not None else ''
+
+        # Pattern to match any Jira browse URL (with or without https://)
+        # Captures the issue number and optional query string
+        pattern = r'(?:https?://)?issues\.jenkins\.io/browse/[A-Z]+-(\d+)(\?[^\s<>"]*)?'
+
+        # Nice to have: allow the redirection service URL to be configured per project, by using the project name (ex: "JENKINS" or "INFRA") instead of "/issue/" in https://issue-redirect.jenkins.io/
+
+        # Replace with redirection service URL + issue number + query string (if present)
+        # The redirection_service config should already include the trailing slash and 'issue/' path
+        replacement = self.config.redirection_service + r'\1\2'
+
+        return re.sub(pattern, replacement, s)
+
     def _clean_html(self, s):
         if s is None:
             return ''
@@ -553,6 +576,10 @@ class Project:
 
         # Escape @mentions to prevent unwanted mentions in GitHub
         s = re.sub(r'@([A-Za-z0-9._-]+)', '@\u200B\\1', s)
+
+        # Replace Jira URLs with redirection service URLs
+        s = self._replace_jira_urls_with_redirection_service(s)
+
         return s
 
     def _proper_jirauser_username(self, name):
