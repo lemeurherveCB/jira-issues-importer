@@ -285,7 +285,7 @@ class Importer:
         jira_key = issue['key']
         del issue['key']
 
-        response = self.upload_github_issue(issue, comments)
+        response = self.upload_github_issue(issue, comments, jira_key)
         status_url = response.json()['url']
         gh_issue_url = self.wait_for_issue_creation(status_url).json()['issue_url']
         gh_issue_id = int(gh_issue_url.split('/')[-1])
@@ -299,9 +299,10 @@ class Importer:
         with open(self.jira_to_complete_github_txt_mapping, 'a') as f:
             f.write(jira_complete_gh)
 
-    def upload_github_issue(self, issue, comments):
+    def upload_github_issue(self, issue, comments, jira_key):
         """
         Uploads a single issue to GitHub asynchronously with the Issue Import API.
+        In dry-run mode, saves the issue data to a JSON file in the dry-run folder.
         """
         issue_url = self.github_api_url + '/import/issues'
         # Delete keys starting with "_", only there for data gathering, not for issue upload
@@ -311,9 +312,19 @@ class Importer:
         issue_data = {'issue': issue, 'comments': comments}
 
         if self.project.config.dry_run:
+            # Create dry-run folder if it doesn't exist
+            dry_run_folder = 'dry-run'
+            os.makedirs(dry_run_folder, exist_ok=True)
+
+            # Save issue data to JSON file
+            json_filename = os.path.join(dry_run_folder, f'{jira_key}.json')
+            with open(json_filename, 'w', encoding='utf-8') as f:
+                json.dump(issue_data, f, indent=2, ensure_ascii=False)
+            print(f'Dry-run: saved issue data to {json_filename}')
+
             return FakeResponse({'url': 'dry_run'})
 
-        response = requests.post(issue_url, json=issue_data, headers=self.headers, 
+        response = requests.post(issue_url, json=issue_data, headers=self.headers,
             timeout=Importer._DEFAULT_TIME_OUT)
         if response.status_code == 202:
             return response
