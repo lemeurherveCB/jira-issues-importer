@@ -545,8 +545,8 @@ class Project:
         Preserves query strings from the original URLs.
         Excludes links marked with 'original-jira-comment-link' class.
 
-        Example: https://issues.jenkins.io/browse/JENKINS-123?focusedId=456
-                 -> https://issue-redirect.jenkins.io/issue/123?focusedId=456
+        Example: https://issues.jenkins.io/browse/INFRA-123?focusedId=456
+                 -> https://issue-redirect.jenkins.io/issue/INFRA/123?focusedId=456
         """
         if s is None or not self.config.redirection_service:
             return s if s is not None else ''
@@ -569,6 +569,41 @@ class Project:
 
         return re.sub(pattern, replacement, s)
 
+    def _replace_plain_jira_keys_with_links(self, s):
+        """
+        Replace plain text issue key references with markdown links.
+
+        Example: Plain text "INFRA-123" -> [INFRA-123](https://issue-redirect.jenkins.io/issue/INFRA/123)
+
+        Excludes keys that are:
+        - Already part of a URL
+        - Already in a markdown or HTML link
+        """
+        if s is None or not self.config.redirection_service:
+            return s if s is not None else ''
+
+        # Pattern to match plain text issue key references
+        # Excludes keys already part of URLs or links
+        plain_key_pattern = (
+            rf'(?<!browse/)'  # Not after browse/
+            rf'(?<!href=")'  # Not after href="
+            rf'(?<!\[)'  # Not after [
+            rf'(?<!\()'  # Not after (
+            rf'(?<!>)'  # Not after > (inside HTML tags)
+            rf'\b({self.name}-(\d+))\b'  # Match whole word PROJECT-NUMBER
+            rf'(?!\])'  # Not before ]
+            rf'(?!\))'  # Not before )
+            rf'(?!<)'  # Not before < (before HTML tags)
+        )
+
+        def replace_plain_key(match):
+            full_key = match.group(1)
+            issue_number = match.group(2)
+            link_url = f'{self.config.redirection_service}/{self.name}/{issue_number}'
+            return f'[{full_key}]({link_url})'
+
+        return re.sub(plain_key_pattern, replace_plain_key, s)
+
     def _clean_html(self, s):
         if s is None:
             return ''
@@ -588,6 +623,9 @@ class Project:
 
         # Replace Jira URLs with redirection service URLs
         s = self._replace_jira_urls_with_redirection_service(s)
+
+        # Replace plain text issue key references with markdown links
+        s = self._replace_plain_jira_keys_with_links(s)
 
         return s
 
