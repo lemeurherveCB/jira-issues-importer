@@ -32,8 +32,9 @@ class Importer:
             self.project.name + r'-(\d+)': Importer._GITHUB_ISSUE_PREFIX + r'\1',
             r'Issue (\d+)': Importer._GITHUB_ISSUE_PREFIX + r'\1'}
         self.headers = {
-            'Accept': 'application/vnd.github.golden-comet-preview+json',
-            'Authorization': f'token {self.project.config.github_pat}'
+            'Accept': 'application/vnd.github+json',
+            'Authorization': f'Bearer {self.project.config.github_pat}',
+            'X-GitHub-Api-Version': '2022-11-28'
         }
         self._dry_run_issue_counter = -1
 
